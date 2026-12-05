@@ -18,47 +18,105 @@ machine is the one this fork was built on: **Ryzen 7 5700X, 24 GB RAM, RTX 3090*
 Everything here is measured and tuned for that box first; other NVIDIA cards are
 welcome, and the smaller the better.
 
+Concretely, the next goals are:
+
+- **30 fps native** (no frame generation). Today the base rate is about 20 fps.
+- **Steady frame times while the camera turns**: the lows matter more than the
+  average, because frame generation doubles whatever the base rate does.
+- **Fit comfortably in 24 GB of RAM**, with room left for Windows and other programs.
+- **Clean picture**: no square shadows, no square fire, no black or stretched faces.
+
+## Where it stands
+
+The numbers below were measured on the target PC (RTX 3090, Ryzen 7 5700X,
+24 GB RAM, Windows 11) with a scripted walk-and-turn test in the same spot, or
+with a saved game kept fixed. They come from the builds that were played on this
+PC, not from the code in this repository, which does not yet carry those
+switches. **This repository has no measurements of its own yet.** Run-to-run
+noise is about ±1 fps.
+
+| Build and settings | Native fps | Notes |
+|---|---|---|
+| Start of the 30 fps goal | about 15 | same test scene |
+| Launcher defaults, without `-Rapida` | 17.0 | |
+| Fast build (`-Rapida`), FSR performance | 20.5 to 21.3 | median; daytime scene |
+| Turning the camera non-stop, 1 to 2 Dec | 18.5 to 20.8 | up from 17.6 before the last fixes |
+| Stable card, 3 Dec: `-Rapida -Detalle 0.35 -EscalaHD 0.65 -CascadasSombra 2` | 18.3 | median 54 ms, 99th percentile 78 ms; lower draw distance, see below |
+
+The current stable card (4 Dec) is `-Rapida -EscalaHD 0.8 -CascadasSombra 2` with
+`VICTORY_RAISE_OURS=1` and no `-Detalle`. It has not been measured yet.
+
+**Frame generation (DLSS-G)** doubles what is shown. The stable card runs 2x,
+adaptive to 3x. The launcher now accepts 2x to 6x, but 4x to 6x has not been tried
+in the game. On a 60 Hz monitor a base rate of 20 fps can show at most 3x, so
+higher multipliers only help with a higher base rate.
+
+**Memory**: the game takes about 20 to 24 GB of private memory depending on the
+build, and about 3 GB stays free while it runs. With less free RAM, Windows pages
+and frames can stall for up to a second. The test PC has 16 + 8 GB of mismatched
+modules; in an earlier build, running the RAM at 3200 MHz instead of 2933 MHz
+gave about 2 to 3 fps more (12.6 to about 15).
+
+## Still open
+
+What is known to be wrong, and whether it is fixed in the builds we play:
+
+- **Frame rate**: native stays near 21 fps, not 30. The limit is the thread that
+  prepares submissions, about 42 ms a frame (a ceiling near 23 fps). The GPU is
+  busy about 29 ms a frame. Translating the title's draw lists is about half of the
+  CPU time.
+- **Spikes while turning**: the 99th-percentile frame time is about 78 ms at 18 fps.
+  Pipelines compiled on a first run, texture streaming and peaks on the submission
+  thread are the known causes.
+- **Square shadows**: at low sun, shadows and characters show square blocks in
+  every setting tried. Not caused by frame generation. The suspected cause is the
+  title's tiled shadow shaders (16×16 groups of four console waves) translated
+  without wave-pair support. A fix exists in another fork; in our tests it made the
+  picture black, so it is not enabled.
+- **Fire**: it looks like a square sprite with an opaque orange background. Cause
+  not found; the suspect is an approximated light-atlas shader.
+- **Dark interiors**: lamps do not light rooms. The suspect is approximated
+  clustered-light shaders. A pair-based fix is written but has not been tested
+  indoors.
+- **Audio**: the stable build still cuts out at times. The fix is in the build but
+  has not been confirmed. The phone and plane-radio voices fix is ported and not
+  yet confirmed either.
+- **Water and stretched people**: the fixes for both have not been verified in the
+  game. The fill-speed setting `VICTORY_FILL_TITLE=2` can stretch people;
+  `VICTORY_FILL_TITLE=0` turns that off.
+- **Draw distance**: `-Detalle` shortens it (trees appear at about 2 m), so it is
+  not on by default.
+- **Ray tracing**: full ray tracing froze the picture in a sibling build. The fix is
+  in a different path and not yet verified. `-RayTracing` has not been tested on
+  this repository.
+- **Faces**: `-TexturaMs 6` leaves faces permanently black. Keep it at 0, the default.
+- **Ambient light**: `-Ambiente 1.2` makes black squares over vegetation. Off by default.
+
+What is known to be wrong in upstream, from the earlier runs, still applies: trees
+and far buildings flicker outdoors in some places; textures of what just came into
+view appear late while the title streams; the first run with a new driver or build
+stutters while the driver makes pipelines (`victory warm` makes them ahead).
+
+Upstream's own measurements on an RX 7900 XTX (i9-12900K, 64 GB, 1440p) are in
+[docs/findings.md](docs/findings.md). They are a different GPU and profile, so they
+are not comparable with the numbers above.
+
 ## Help wanted
 
 This is a one-person fork and I would rather not keep it that way. If you can
 help with any of these, open an issue or a pull request:
 
 - **NVIDIA tuning**: descriptors, pipelines and the shader cache on Ampere/Ada.
+- **Frame rate and spikes**: the submission thread and the list translation (see
+  the list above).
 - **Lower memory use**: fitting the world into 24 GB of system RAM.
-- **Shader translation**: the programs that are still dropped.
-- **Testing**: other NVIDIA cards, especially smaller ones, and your own logs.
+- **Shader translation**: the programs that are still approximated or dropped, in
+  particular the shadow, fire and interior-light programs.
+- **Testing**: other NVIDIA cards, especially smaller ones, and your own logs. The
+  numbers from this repository itself are still to be collected.
 - **Documentation**: making the setup painless for the next person.
 
 No game files, ever — see [docs/asset-policy.md](docs/asset-policy.md).
-
-## Where it stands
-
-The numbers below are from the upstream AMD fork this one is based on (Windows
-11, i9-12900K, 64 GB RAM, RX 7900 XTX, 1440p, the Series X profile); they are
-the reference to beat. This fork targets NVIDIA and 24 GB of RAM, and its own
-measurements on the RTX 3090 are being collected.
-
-| | |
-|---|---|
-| Menus, videos, loading screens | 30 fps |
-| Prologue, indoors | 50-75 ms a frame (13-20 fps) |
-| First mission with the boat | 46-53 ms (19-22 fps) |
-| Street chase with many cars and people | 100-165 ms (6-10 fps), single frames far longer |
-| Outdoors on foot, the camp | 60-90 ms |
-| Flying | 42-57 ms |
-| Longest session so far | 41 minutes, no crash |
-| Memory | 40-46 GB of private memory: **64 GB of RAM recommended** |
-
-It started at 280 ms a frame in the same scenes two days earlier.
-
-What is known to be wrong:
-
-- Trees, plants and far buildings flicker outdoors in some places.
-- Rooms with little direct light are too dark without `-RayTracing`.
-- Textures of what just came into view appear late while the title streams.
-- The first run with a new driver or a new build stutters while the driver makes
-  pipelines (`victory warm` makes them ahead).
-- Recording a frame in the world makes the title's own watchdog end it.
 
 ## How to run it
 
